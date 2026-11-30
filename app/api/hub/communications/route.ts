@@ -36,6 +36,18 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ succes: true, id: c.id });
 }
 
+/** PUT (portail) { id, titre, contenu, cible, importante, publieLe?, expireLe? } : modifier un message déjà publié */
+export async function PUT(request: NextRequest) {
+  if (!appelDuPortail(request.headers.get("authorization"))) return refus();
+  const b = await request.json().catch(() => ({}));
+  const titre = String(b.titre || "").trim().slice(0, 200), contenu = String(b.contenu || "").trim().slice(0, 5000);
+  if (!b.id || !titre || !contenu) return NextResponse.json({ erreur: "Titre et message obligatoires" }, { status: 400 });
+  const debut = dateOuNull(b.publieLe), fin = dateOuNull(b.expireLe);
+  if (debut && fin && fin <= debut) return NextResponse.json({ erreur: "La date de retrait doit être après la date de publication." }, { status: 400 });
+  const r = await prisma.communication.updateMany({ where: { id: String(b.id), type: "INFO" }, data: { titre, contenu, cible: CIBLES.some((c) => c.value === b.cible) ? b.cible : "CLIENTS", importante: !!b.importante, publieLe: debut, expireLe: fin } });
+  return r.count ? NextResponse.json({ succes: true }) : NextResponse.json({ erreur: "Message introuvable" }, { status: 404 });
+}
+
 /** DELETE (portail) ?id= */
 export async function DELETE(request: NextRequest) {
   if (!appelDuPortail(request.headers.get("authorization"))) return refus();
