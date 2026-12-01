@@ -114,6 +114,7 @@ export function rangRemise(r: Pick<RemiseDatee, "moisDebut" | "anneeDebut" | "nb
 
 /** Catégories récurrentes sur lesquelles portent les remises « abonnements » */
 const CATEGORIES_ABONNEMENT: CategorieLigne[] = ["ABONNEMENT", "OPTION", "SALARIES", "BULLETINS"];
+export const CATEGORIES_ABONNEMENT_REMISE: readonly CategorieLigne[] = CATEGORIES_ABONNEMENT;
 
 /**
  * Ajoute les lignes de remise (montants négatifs) : remise permanente en %, puis remises datées.

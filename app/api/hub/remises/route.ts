@@ -3,12 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { appelDuPortail } from "@/lib/hub";
 import { appelInterne } from "@/lib/hub-interne";
 import { commissionsDuMois } from "@/lib/commissions";
+import { appliquerCode } from "@/lib/codes-promo";
+import { remisesChiffrees, totaux } from "@/lib/remises-totaux";
 
 export const dynamic = "force-dynamic";
 const refus = () => NextResponse.json({ erreur: "Non autorisé" }, { status: 401 });
 
 /**
- * GET (portail) ?vue=factures|codes|parrainages|commissions[&mois=2027-01&base=ENCAISSE|FACTURE&statut=impayes|toutes]
+ * GET (portail) ?vue=factures|codes|remises|parrainages|commissions[&mois=2027-01&base=ENCAISSE|FACTURE&statut=impayes|toutes]
  * Factures et impayés, codes promo, parrainages et commissions de Franeo RH.
  */
 export async function GET(request: NextRequest) {
@@ -31,10 +33,26 @@ export async function GET(request: NextRequest) {
     const codes = await prisma.codePromo.findMany({ orderBy: { createdAt: "desc" } });
     return NextResponse.json({ codes });
   }
+  if (vue === "remises") {
+    const l = await remisesChiffrees();
+    return NextResponse.json({ remises: l, totaux: totaux(l) });
+  }
   if (vue === "parrainages") {
-    const filleuls = await prisma.entreprise.findMany({ where: { demo: false, parrainId: { not: null } }, select: { id: true, nom: true, createdAt: true, parrainId: true, actif: true, commissionPct: true, commissionBeneficiaire: true } });
+    const [filleuls, remises] = await Promise.all([
+      prisma.entreprise.findMany({ where: { demo: false, parrainId: { not: null } }, select: { id: true, nom: true, createdAt: true, parrainId: true, actif: true, commissionPct: true, commissionBeneficiaire: true } }),
+      remisesChiffrees(["PARRAINAGE", "FILLEUL"]),
+    ]);
     const parrains = await prisma.entreprise.findMany({ where: { id: { in: filleuls.map((f) => f.parrainId!) } }, select: { id: true, nom: true, codeParrainage: true } });
-    return NextResponse.json({ parrainages: filleuls.map((f) => ({ filleul: { id: f.id, nom: f.nom, actif: f.actif }, parrain: parrains.find((x) => x.id === f.parrainId) ?? null, depuis: f.createdAt, commission: f.commissionPct ? `${f.commissionPct} % → ${f.commissionBeneficiaire ?? "parrain"}` : null })) });
+    const somme = (l: typeof remises) => ({ accorde: l.reduce((t, r) => t + r.accorde, 0), aVenir: l.some((r) => r.aVenir == null) ? null : l.reduce((t, r) => t + (r.aVenir ?? 0), 0), parMois: l.reduce((t, r) => t + (r.enCours ? r.parMois : 0), 0), remises: l.length });
+    return NextResponse.json({
+      parrainages: filleuls.map((f) => ({
+        filleul: { id: f.id, nom: f.nom, actif: f.actif }, parrain: parrains.find((x) => x.id === f.parrainId) ?? null, depuis: f.createdAt,
+        commission: f.commissionPct ? `${f.commissionPct} % → ${f.commissionBeneficiaire ?? "parrain"}` : null,
+        remiseFilleul: somme(remises.filter((r) => r.motif === "FILLEUL" && r.client.id === f.id)),
+        remiseParrain: somme(remises.filter((r) => r.motif === "PARRAINAGE" && r.client.id === f.parrainId && r.libelle === `Parrainage de ${f.nom}`)),
+      })),
+      remises, totaux: totaux(remises),
+    });
   }
   if (vue === "commissions") {
     const base = p.get("base") === "FACTURE" ? "FACTURE" : "ENCAISSE";
@@ -43,14 +61,37 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ erreur: "Vue inconnue" }, { status: 400 });
 }
 
-/** POST (portail) { action, email, … } : code.creer · code.actif { id, actif } · code.supprimer { id } · commission.verse { entrepriseId, mois, base, verse } */
+/** POST (portail) { action, email, … } : code.creer · code.actif { id, actif } · code.supprimer { id } · code.appliquer { clientId, code } · remise.creer { clientId, type, valeur, debut, nbMois, libelle } · remise.supprimer { id } · commission.verse { entrepriseId, mois, base, verse } */
 export async function POST(request: NextRequest) {
   if (!appelDuPortail(request.headers.get("authorization"))) return refus();
   const b = await request.json().catch(() => ({}));
   const email = typeof b.email === "string" ? b.email : null;
   const sur = (v: unknown) => (/^[\w-]{1,60}$/.test(String(v ?? "")) ? String(v) : "");
   const rep = async (r: Response) => { const d = await r.json().catch(() => ({})); return NextResponse.json(r.ok ? { succes: true } : { erreur: d?.erreur ?? `Refusé (${r.status})` }, { status: r.ok ? 200 : r.status }); };
+  const auteur = typeof b.auteur === "string" && b.auteur ? `${b.auteur.slice(0, 80)} (portail)` : "Portail FRANEO";
   switch (b.action) {
+    case "code.appliquer": {
+      const e = await prisma.entreprise.findUnique({ where: { id: String(b.clientId ?? "") }, select: { id: true } });
+      if (!e) return NextResponse.json({ erreur: "Client introuvable" }, { status: 404 });
+      const err = await appliquerCode(e.id, String(b.code ?? ""), auteur);
+      return err ? NextResponse.json({ erreur: err }, { status: 400 }) : NextResponse.json({ succes: true, message: "✓ Code appliqué : la remise part de la prochaine facture" });
+    }
+    case "remise.creer": {
+      const e = await prisma.entreprise.findUnique({ where: { id: String(b.clientId ?? "") }, select: { id: true } });
+      const valeur = Number(String(b.valeur ?? "").replace(",", "."));
+      const d = /^(\d{4})-(\d{2})$/.exec(String(b.debut ?? ""));
+      const nbMois = b.nbMois ? Number(b.nbMois) : null;
+      if (!e) return NextResponse.json({ erreur: "Client introuvable" }, { status: 404 });
+      if (!(valeur > 0) || (b.type !== "MONTANT" && valeur > 100)) return NextResponse.json({ erreur: "Valeur : pourcentage de 1 à 100, ou montant en € par mois." }, { status: 400 });
+      if (!d) return NextResponse.json({ erreur: "Mois de début invalide." }, { status: 400 });
+      if (nbMois != null && !(Number.isInteger(nbMois) && nbMois >= 1 && nbMois <= 120)) return NextResponse.json({ erreur: "Durée : 1 à 120 mois, ou vide pour sans fin." }, { status: 400 });
+      await prisma.remise.create({ data: { entrepriseId: e.id, libelle: String(b.libelle ?? "").trim().slice(0, 120) || "Geste commercial", motif: "COMMERCIALE", type: b.type === "MONTANT" ? "MONTANT" : "POURCENT", valeur, portee: b.portee === "TOUT" ? "TOUT" : "ABONNEMENTS", moisDebut: +d[2], anneeDebut: +d[1], nbMois, creePar: auteur } });
+      return NextResponse.json({ succes: true, message: "✓ Remise ajoutée" });
+    }
+    case "remise.supprimer": {
+      await prisma.remise.deleteMany({ where: { id: sur(b.id) } });
+      return NextResponse.json({ succes: true, message: "Remise supprimée" });
+    }
     case "code.creer": return rep(await appelInterne(request, email, "/api/admin/codes-promo", { methode: "POST", corps: { code: b.code, type: b.type, valeur: b.valeur, portee: b.portee, nbMois: b.nbMois, finValidite: b.finValidite, maxUtilisations: b.maxUtilisations, note: b.note, commissionPct: b.commissionPct, commissionMois: b.commissionMois, beneficiaire: b.beneficiaire } }));
     case "code.actif": return rep(await appelInterne(request, email, `/api/admin/codes-promo/${sur(b.id)}`, { methode: "PATCH", corps: { actif: !!b.actif } }));
     case "code.supprimer": return rep(await appelInterne(request, email, `/api/admin/codes-promo/${sur(b.id)}`, { methode: "DELETE" }));
