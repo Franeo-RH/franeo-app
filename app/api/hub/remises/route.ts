@@ -6,6 +6,7 @@ import { commissionsDuMois } from "@/lib/commissions";
 import { appliquerCode } from "@/lib/codes-promo";
 import { reglageParrainage, texteRecompense } from "@/lib/parrainage";
 import { remisesChiffrees, totaux } from "@/lib/remises-totaux";
+import { suiviCommissions } from "@/lib/commissions-suivi";
 
 export const dynamic = "force-dynamic";
 const refus = () => NextResponse.json({ erreur: "Non autorisé" }, { status: 401 });
@@ -31,8 +32,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ factures: f.map((x) => ({ id: x.id, client: x.entreprise, mois: x.mois, annee: x.annee, montant: x.montant, statut: x.statut, echeance: x.dateLimitePaie, relances: x.relances, derniereRelance: x.derniereRelance, enRetard: x.statut !== "Payé" && !!x.dateLimitePaie && x.dateLimitePaie < now })) });
   }
   if (vue === "codes") {
-    const codes = await prisma.codePromo.findMany({ orderBy: { createdAt: "desc" } });
-    return NextResponse.json({ codes });
+    const [codes, suivi, remises] = await Promise.all([
+      prisma.codePromo.findMany({ orderBy: { createdAt: "desc" } }),
+      suiviCommissions(),
+      prisma.remise.findMany({ where: { libelle: { startsWith: "Code promo " }, entreprise: { demo: false } }, select: { libelle: true, entreprise: { select: { id: true, nom: true } } } }),
+    ]);
+    // Pour chaque code : les clients qui l'ont utilisé et la commission qu'il génère (bénéficiaire, par mois, déjà versé)
+    return NextResponse.json({ codes: codes.map((c) => {
+      const benef = c.beneficiaire || `Code ${c.code}`;
+      const s = suivi.filter((x) => x.source === "CODE_PROMO" && x.beneficiaire === benef);
+      const clients = [...new Map([...s.map((x) => x.client), ...remises.filter((r) => r.libelle === `Code promo ${c.code}`).map((r) => r.entreprise)].map((x) => [x.id, x])).values()];
+      return { ...c, clients, commission: c.commissionPct ? { beneficiaire: benef, clients: s.length, parMois: Math.round(s.reduce((t, x) => t + (x.enCours || x.aVenir ? x.parMois : 0), 0) * 100) / 100, verse: Math.round(s.reduce((t, x) => t + x.verse, 0) * 100) / 100, debut: s.map((x) => x.debut).filter(Boolean).sort()[0] ?? null } : null };
+    }) });
   }
   if (vue === "remises") {
     const l = await remisesChiffrees();
@@ -62,7 +73,8 @@ export async function GET(request: NextRequest) {
   }
   if (vue === "commissions") {
     const base = p.get("base") === "FACTURE" ? "FACTURE" : "ENCAISSE";
-    return NextResponse.json({ mois: `${annee}-${String(mois).padStart(2, "0")}`, base, commissions: await commissionsDuMois(mois, annee, base) });
+    const [commissions, suivi] = await Promise.all([commissionsDuMois(mois, annee, base), suiviCommissions()]);
+    return NextResponse.json({ mois: `${annee}-${String(mois).padStart(2, "0")}`, base, commissions, suivi });
   }
   return NextResponse.json({ erreur: "Vue inconnue" }, { status: 400 });
 }
