@@ -4,6 +4,7 @@ import { appelDuPortail } from "@/lib/hub";
 import { appelInterne } from "@/lib/hub-interne";
 import { commissionsDuMois } from "@/lib/commissions";
 import { appliquerCode } from "@/lib/codes-promo";
+import { reglageParrainage, texteRecompense } from "@/lib/parrainage";
 import { remisesChiffrees, totaux } from "@/lib/remises-totaux";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,12 @@ export async function GET(request: NextRequest) {
       prisma.entreprise.findMany({ where: { demo: false, parrainId: { not: null } }, select: { id: true, nom: true, createdAt: true, parrainId: true, actif: true, commissionPct: true, commissionBeneficiaire: true } }),
       remisesChiffrees(["PARRAINAGE", "FILLEUL"]),
     ]);
-    const parrains = await prisma.entreprise.findMany({ where: { id: { in: filleuls.map((f) => f.parrainId!) } }, select: { id: true, nom: true, codeParrainage: true } });
+    const [parrains, avecCode, reglage] = await Promise.all([
+      prisma.entreprise.findMany({ where: { id: { in: filleuls.map((f) => f.parrainId!) } }, select: { id: true, nom: true, codeParrainage: true } }),
+      prisma.entreprise.findMany({ where: { demo: false, codeParrainage: { not: null } }, select: { id: true, nom: true, codeParrainage: true }, orderBy: { nom: "asc" } }),
+      reglageParrainage(),
+    ]);
+    const programme = { recompense: texteRecompense(reglage), codes: avecCode.map((e) => ({ client: { id: e.id, nom: e.nom }, code: e.codeParrainage!, filleuls: filleuls.filter((f) => f.parrainId === e.id).length })) };
     const somme = (l: typeof remises) => ({ accorde: l.reduce((t, r) => t + r.accorde, 0), aVenir: l.some((r) => r.aVenir == null) ? null : l.reduce((t, r) => t + (r.aVenir ?? 0), 0), parMois: l.reduce((t, r) => t + (r.enCours ? r.parMois : 0), 0), remises: l.length });
     return NextResponse.json({
       parrainages: filleuls.map((f) => ({
@@ -51,7 +57,7 @@ export async function GET(request: NextRequest) {
         remiseFilleul: somme(remises.filter((r) => r.motif === "FILLEUL" && r.client.id === f.id)),
         remiseParrain: somme(remises.filter((r) => r.motif === "PARRAINAGE" && r.client.id === f.parrainId && r.libelle === `Parrainage de ${f.nom}`)),
       })),
-      remises, totaux: totaux(remises),
+      remises, totaux: totaux(remises), programme,
     });
   }
   if (vue === "commissions") {
