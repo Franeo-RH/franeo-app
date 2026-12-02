@@ -72,6 +72,7 @@ export default function Navbar({ role, prenom, permissions = [] }: NavbarProps) 
         { href: "/client/projets/tableau-de-bord", label: "Projets", icon: "/INDICATEURS-LOGO.png", visible: a("projets") && !perms.includes("-projets.voir"), actifSur: ["/client/projets"] },
         { href: "/client/actualites", label: "Communication", icon: "/COMMUNICATION-LOGO.png", visible: true, actifSur: ["/client/faq"] },
         { href: "/client/helpdesk", label: "Helpdesk", icon: "/HELPDESK-LOGO.png", visible: true },
+        { href: "/client/apps-franeo", label: "Nos apps", icon: "/DASHBOARD-LOGO.png", visible: true },
       ];
 
   const visibles = liens.filter((l) => l.visible);
