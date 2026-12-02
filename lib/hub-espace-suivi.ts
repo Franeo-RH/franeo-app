@@ -125,6 +125,7 @@ export async function agirSuivi(request: NextRequest, b: Record<string, unknown>
     case "suivi.demandes:valider": return appel(`/api/demandes-salaries/${id}`, "POST", { action: "valider" }, "✓ Demande validée et appliquée");
     case "suivi.demandes:refuser": return appel(`/api/demandes-salaries/${id}`, "POST", { action: "refuser", motif: v.motif }, "Demande refusée");
     case "suivi.acces:inviter": return appel(`/api/salaries/${id}/espace`, "POST", {}, "✓ Invitation envoyée");
+    case "suivi.acces:provisoire": return appel(`/api/salaries/${id}/espace`, "POST", { identifiant: String(v.identifiant ?? ""), motDePasse: String(v.motDePasse ?? "") }, `✓ Accès prêt : identifiant « ${String(v.identifiant ?? "").trim().toLowerCase()} » et le mot de passe provisoire saisi, à transmettre au salarié`);
     case "suivi.acces:couper": return appel(`/api/salaries/${id}/espace`, "DELETE", undefined, "Accès coupé");
     case "suivi.outils:rgpd": return appel("/api/admin/rgpd", "POST", { action: "purger" }, "✓ Purge RGPD lancée");
     case "suivi.outils:importer": {
