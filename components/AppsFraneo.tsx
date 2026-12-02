@@ -26,6 +26,9 @@ export default function AppsFraneo({ compact = false }: { compact?: boolean }) {
           </span>
         </a>
       ))}
+      <a href="/client/apps-franeo" style={{ display: "flex", alignItems: "center", justifyContent: "center", border: "2px dashed #f97316", borderRadius: "14px", padding: compact ? "8px 10px" : "12px", textDecoration: "none", color: "#c2410c", fontWeight: 800, fontSize: compact ? "13px" : "15px" }}>
+        Nos apps : tout voir →
+      </a>
     </div>
   );
 }
