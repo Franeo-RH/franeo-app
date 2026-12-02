@@ -7,6 +7,7 @@ export default async function BandeauIntervention() {
   return (
     <div style={{ position: "sticky", top: 0, zIndex: 60, background: "#f97316", color: "#fff", fontWeight: 700, fontSize: 13, padding: "6px 14px", textAlign: "center" }}>
       🛟 Intervention FRANEO RH ({decodeURIComponent(v)}) : vous agissez dans l&apos;espace de ce client, à sa place.
+      <a href="/api/hub/intervenir?fin=1" style={{ marginLeft: 12, background: "#fff", color: "#c2410c", borderRadius: 999, padding: "2px 12px", textDecoration: "none" }}>Terminer l&apos;intervention</a>
     </div>
   );
 }

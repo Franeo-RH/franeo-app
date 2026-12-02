@@ -16,9 +16,10 @@ const DUREE = 2 * 3600; // 2 h
 export async function GET(request: NextRequest) {
   const base = request.nextUrl.origin;
   const page = (t: string) => new NextResponse(`<p style="font-family:Arial;padding:24px">${t}</p>`, { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } });
-  const cookie = { httpOnly: true, secure: true, sameSite: "none" as const, partitioned: true, path: "/" };
+  // L'intervention s'ouvre dans un nouvel onglet (plus dans un cadre du portail) : cookies normaux de l'app
+  const cookie = { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/" };
   if (request.nextUrl.searchParams.get("fin") === "1") {
-    const res = new NextResponse(`<p style="font-family:Arial;padding:24px">Intervention terminée.</p>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    const res = NextResponse.redirect(`${base}/login`);
     res.cookies.set(NOM_COOKIE, "", { ...cookie, maxAge: 0 });
     res.cookies.set(COOKIE_INTERVENTION, "", { ...cookie, httpOnly: false, maxAge: 0 });
     return res;
