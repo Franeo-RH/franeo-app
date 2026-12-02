@@ -76,9 +76,28 @@ export async function lireSuivi(vue: string, p: URLSearchParams): Promise<Record
     case "suivi.acces": {
       const { ents, options: o } = await options(false);
       const ent = idEntreprise(ents, p.get("f_entreprise"));
-      const l = await prisma.salarie.findMany({ where: { entreprise: { demo: false, permissions: { has: "espace-salaries" } }, ...(ent ? { entrepriseId: ent } : {}), anonymiseLe: null, OR: [{ dateFin: null }, { dateFin: { gte: new Date() } }] }, orderBy: { nom: "asc" }, take: 1000, include: { entreprise: { select: { nom: true } }, compte: { select: { actif: true } } } });
+      const l = await prisma.salarie.findMany({ where: { entreprise: { demo: false, permissions: { has: "espace-salaries" } }, ...(ent ? { entrepriseId: ent } : {}), anonymiseLe: null, OR: [{ dateFin: null }, { dateFin: { gte: new Date() } }] }, orderBy: { nom: "asc" }, take: 1000, include: { entreprise: { select: { nom: true } }, compte: { select: { actif: true, email: true, doitChangerMdp: true, emailRecuperation: true, createdAt: true } } } });
       const etat = (s: (typeof l)[number]) => (!s.compte ? "Aucun" : s.compte.actif ? "Actif" : "Coupé");
-      return { options: o, lignes: l.filter((s) => (!p.get("f_espace") || etat(s) === p.get("f_espace")) && (!q || `${nom(s)} ${s.entreprise.nom} ${s.email ?? ""}`.toLowerCase().includes(q))).map((s) => ({ id: s.id, salarie: nom(s), entreprise: s.entreprise.nom, email: s.email, espace: etat(s) })) };
+      const parId = (s: (typeof l)[number]) => !!s.compte && !s.compte.email.includes("@");
+      const mdp = (s: (typeof l)[number]) => (!s.compte ? "—" : s.compte.doitChangerMdp ? "Provisoire" : "Choisi");
+      const recup = (s: (typeof l)[number]) => (!parId(s) ? "—" : s.compte!.emailRecuperation ? "Oui" : "À renseigner");
+      const lignes = l.filter((s) => (!p.get("f_espace") || etat(s) === p.get("f_espace")) && (!p.get("f_mdp") || mdp(s) === p.get("f_mdp")) && (!q || `${nom(s)} ${s.entreprise.nom} ${s.email ?? ""} ${s.compte?.email ?? ""}`.toLowerCase().includes(q)))
+        .map((s) => ({ id: s.id, salarie: nom(s), entreprise: s.entreprise.nom, email: s.compte?.email ?? s.email ?? "", mdp: mdp(s), recuperation: recup(s), espace: etat(s) }));
+      const sel = id ? l.find((s) => s.id === id) : null;
+      return {
+        options: o, lignes,
+        ...(sel ? { fiche: {
+          titre: nom(sel), sousTitre: `${sel.entreprise.nom} · espace salarié ${etat(sel).toLowerCase()}`,
+          sections: [{ titre: "Accès", champs: [
+            { label: "Identifiant de connexion", valeur: sel.compte?.email ?? "aucun accès" },
+            { label: "E-mail de la fiche", valeur: sel.email ?? "—" },
+            { label: "Mot de passe", valeur: !sel.compte ? "—" : sel.compte.doitChangerMdp ? "Provisoire, pas encore changé par le salarié" : "Choisi par le salarié" },
+            ...(parId(sel) ? [{ label: "E-mail de récupération", valeur: sel.compte!.emailRecuperation ?? "à renseigner à la première connexion" }] : []),
+            ...(sel.compte ? [{ label: "Accès créé le", valeur: sel.compte.createdAt.toLocaleDateString("fr-FR") }] : []),
+          ] }],
+          actions: !sel.compte ? ["provisoire", "inviter"] : sel.compte.actif ? ["provisoire", ...(parId(sel) ? ["recuperation"] : ["inviter"]), "couper"] : ["retablir", "provisoire"],
+        } } : {}),
+      };
     }
     case "suivi.pointages": {
       const { ents, options: o } = await options(false);
@@ -127,6 +146,8 @@ export async function agirSuivi(request: NextRequest, b: Record<string, unknown>
     case "suivi.acces:inviter": return appel(`/api/salaries/${id}/espace`, "POST", {}, "✓ Invitation envoyée");
     case "suivi.acces:provisoire": return appel(`/api/salaries/${id}/espace`, "POST", { identifiant: String(v.identifiant ?? ""), motDePasse: String(v.motDePasse ?? "") }, `✓ Accès prêt : identifiant « ${String(v.identifiant ?? "").trim().toLowerCase()} » et le mot de passe provisoire saisi, à transmettre au salarié`);
     case "suivi.acces:couper": return appel(`/api/salaries/${id}/espace`, "DELETE", undefined, "Accès coupé");
+    case "suivi.acces:retablir": return appel(`/api/salaries/${id}/espace`, "POST", {}, "✓ Accès rétabli");
+    case "suivi.acces:recuperation": return appel(`/api/salaries/${id}/espace`, "PATCH", { emailRecuperation: String(v.emailRecuperation ?? "") }, "✓ E-mail de récupération enregistré");
     case "suivi.outils:rgpd": return appel("/api/admin/rgpd", "POST", { action: "purger" }, "✓ Purge RGPD lancée");
     case "suivi.outils:importer": {
       const f = Array.isArray(v.fichier) ? (v.fichier[0] as { nom: string; type: string; contenu: string } | undefined) : undefined;

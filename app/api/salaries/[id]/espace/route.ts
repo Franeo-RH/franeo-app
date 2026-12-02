@@ -62,6 +62,23 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   return NextResponse.json({ succes: true, email: res.email, mailEnvoye: res.mailEnvoye, lien: res.lien });
 }
 
+// PATCH { emailRecuperation } : e-mail de récupération d'un salarié qui se connecte par identifiant (mot de passe oublié uniquement)
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  const refus = await refuserSansDroit("espace.gerer");
+  if (refus) return refus;
+  const r = await controler(id);
+  if (r.erreur) return r.erreur;
+  const c = r.salarie.compte;
+  if (!c) return NextResponse.json({ erreur: "Ce salarié n'a pas encore d'accès." }, { status: 400 });
+  if (estEmail(c.email)) return NextResponse.json({ erreur: "Ce salarié se connecte avec son e-mail : pas besoin d'e-mail de récupération." }, { status: 400 });
+  const corps = await request.json().catch(() => ({}));
+  const recup = typeof corps?.emailRecuperation === "string" ? corps.emailRecuperation.trim().toLowerCase().slice(0, 200) : "";
+  if (!estEmail(recup)) return NextResponse.json({ erreur: "E-mail de récupération invalide." }, { status: 400 });
+  await prisma.utilisateur.update({ where: { id: c.id }, data: { emailRecuperation: recup } });
+  return NextResponse.json({ succes: true });
+}
+
 // Couper l'accès (le compte est gardé, l'historique aussi)
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
