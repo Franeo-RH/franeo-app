@@ -15,7 +15,7 @@ const politiqueContenu = [
   "media-src 'self' blob:",
   "worker-src 'self'",
   "manifest-src 'self'",
-  `frame-ancestors 'self' ${portail}`,
+  `frame-ancestors 'self' ${portail} https://*.franeo-rh.com`,
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
