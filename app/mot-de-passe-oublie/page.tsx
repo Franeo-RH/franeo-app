@@ -61,14 +61,15 @@ export default function MotDePasseOublie() {
           <>
             <h1 className="text-2xl font-bold mb-2 text-center">Mot de passe oublié</h1>
             <p className="text-gray-500 text-center mb-8">
-              Entrez votre email pour recevoir un lien de réinitialisation.
+              Entrez votre e-mail ou votre identifiant : vous recevrez un lien de réinitialisation par e-mail.
             </p>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div>
-                <label className="block text-sm font-semibold mb-1">Email</label>
+                <label className="block text-sm font-semibold mb-1">E-mail ou identifiant</label>
                 <input
-                  type="email"
+                  type="text"
+                  autoCapitalize="none"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full border-2 border-gray-200 rounded-lg px-4 py-3 focus:border-orange-500 focus:outline-none"

@@ -6,6 +6,7 @@
 // Réglage : DEUX_FACTEURS=non sur Vercel pour la couper (déconseillé). Sans RESEND_API_KEY en local, le code
 // s'affiche dans le terminal de « npm run dev ».
 
+import { adresseCompte } from "@/lib/adresse-compte";
 import crypto from "crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
@@ -18,7 +19,7 @@ const DUREE_ETAPE_S = 15 * 60;
 const DUREE_APPAREIL_S = 30 * 24 * 3600;
 export const ESSAIS_MAX = 5;
 
-type Compte = { id: string; email: string; prenom: string; motDePasse: string };
+type Compte = { id: string; email: string; prenom: string; motDePasse: string; emailRecuperation?: string | null };
 
 export function doubleFacteurActif(): boolean {
   if (process.env.DEUX_FACTEURS === "non") return false;
@@ -53,7 +54,7 @@ export async function envoyerCode(compte: Compte): Promise<{ jeton: string; envo
       const resend = new Resend(process.env.RESEND_API_KEY);
       await resend.emails.send({
         from: process.env.MAIL_FROM || "Franeo <noreply@franeo-rh.com>",
-        to: compte.email,
+        to: adresseCompte(compte) ?? compte.email,
         subject: `${code} : votre code de connexion FRANEO RH`,
         text: `Bonjour ${compte.prenom},\n\nVotre code de connexion : ${code}\nIl est valable 10 minutes.\n\nSi vous n'êtes pas à l'origine de cette connexion, changez votre mot de passe.`,
         html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;color:#111827">

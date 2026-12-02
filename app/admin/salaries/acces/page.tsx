@@ -83,7 +83,7 @@ export default async function GestionAcces({ searchParams }: { searchParams: Pro
                   </summary>
                   <div className="mt-3 flex justify-between gap-3 flex-wrap">
                     <div style={{ flex: "1 1 360px" }}>
-                      <EspaceSalarieFiche salarieId={s.id} email={s.email} statut={etatDe(s)} />
+                      <EspaceSalarieFiche salarieId={s.id} email={s.email} statut={etatDe(s)} prenom={s.prenom} nom={s.nom} />
                     </div>
                     <Link href={`/admin/salaries/${s.id}`} className="text-sm text-orange-600 font-semibold">Ouvrir la fiche →</Link>
                   </div>

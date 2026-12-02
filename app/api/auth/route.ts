@@ -5,6 +5,7 @@ import { ouvrirSession } from "@/lib/jeton-session";
 import { effacerEchecs, estBloque, hachageFactice, ipDe, journaliser, noterEchec } from "@/lib/securite";
 import { appareilDeConfiance, doubleFacteurActif, emailMasque, envoyerCode } from "@/lib/double-facteur";
 import { etatMaintenance } from "@/lib/maintenance";
+import { adresseCompte } from "@/lib/adresse-compte";
 
 // Anti-force brute partagé entre tous les serveurs (table TentativeConnexion) :
 // 8 essais ratés par compte, 30 par adresse IP, sur 15 minutes
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
   const email = typeof corps?.email === "string" ? corps.email.trim().toLowerCase().slice(0, 200) : "";
   const motDePasse = typeof corps?.motDePasse === "string" ? corps.motDePasse.slice(0, 200) : "";
   if (!email || !motDePasse) {
-    return NextResponse.json({ erreur: "Email ou mot de passe incorrect" }, { status: 401 });
+    return NextResponse.json({ erreur: "Identifiant ou mot de passe incorrect" }, { status: 401 });
   }
 
   const ip = ipDe(request);
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
   if (!utilisateur || !valide) {
     await Promise.all([noterEchec(cleCompte, MAX_COMPTE, FENETRE), noterEchec(cleIp, MAX_IP, FENETRE)]);
     await journaliser({ action: "LOGIN_ECHEC", email, entrepriseId: utilisateur?.entrepriseId, request });
-    return NextResponse.json({ erreur: "Email ou mot de passe incorrect" }, { status: 401 });
+    return NextResponse.json({ erreur: "Identifiant ou mot de passe incorrect" }, { status: 401 });
   }
 
   // Compte désactivé par l'admin (les comptes salariés coupés voient un message dans leur espace)
@@ -58,12 +59,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ erreur: "Franeo est en cours de mise à jour. Réessayez dans quelques instants." }, { status: 503 });
   }
 
-  // Double authentification : un code par e-mail, sauf sur un appareil déclaré de confiance
-  if (doubleFacteurActif() && !appareilDeConfiance(request, utilisateur)) {
+  // Double authentification : un code par e-mail, sauf sur un appareil déclaré de confiance.
+  // Salarié connecté par identifiant sans e-mail de récupération (première connexion) : pas d'adresse où envoyer le code,
+  // il renseigne son e-mail de récupération juste après, avant d'accéder à son espace.
+  const adresse = adresseCompte(utilisateur);
+  if (doubleFacteurActif() && adresse && !appareilDeConfiance(request, utilisateur)) {
     const r = await envoyerCode(utilisateur);
     if (!r.envoye) return NextResponse.json({ erreur: "Le code de connexion n'a pas pu être envoyé. Réessayez dans un instant." }, { status: 502 });
     await journaliser({ action: "CODE_ENVOYE", utilisateur, request });
-    return NextResponse.json({ etape: "code", jeton: r.jeton, email: emailMasque(utilisateur.email) });
+    return NextResponse.json({ etape: "code", jeton: r.jeton, email: emailMasque(adresse) });
   }
 
   await journaliser({ action: "LOGIN", utilisateur, request });

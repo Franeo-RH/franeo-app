@@ -184,8 +184,8 @@ export default function LoginPage() {
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:gap-4">
               <div>
-                <label htmlFor="email" className="mb-1 block text-[14px] sm:mb-1.5 sm:text-[16px] font-semibold text-gray-900">E-mail</label>
-                <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={champ} placeholder="votre@email.fr" required />
+                <label htmlFor="email" className="mb-1 block text-[14px] sm:mb-1.5 sm:text-[16px] font-semibold text-gray-900">E-mail ou identifiant</label>
+                <input id="email" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={champ} placeholder="votre@email.fr" required />
               </div>
               <div>
                 <div className="mb-1 flex items-baseline justify-between sm:mb-1.5">

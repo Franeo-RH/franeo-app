@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
 async function prevenir(entrepriseId: string, _nom: string, per: { mois: number; annee: number }, ids: string[]) {
   if (!ids.length) return 0;
   let mails = 0;
-  const comptes = await prisma.utilisateur.findMany({ where: { role: "SALARIE", actif: true, salarieId: { in: ids } }, select: { email: true, prenom: true } });
+  const comptes = await prisma.utilisateur.findMany({ where: { role: "SALARIE", actif: true, salarieId: { in: ids }, email: { contains: "@" } }, select: { email: true, prenom: true } }); // identifiant sans e-mail : pas de mail
   for (const c of comptes) {
     const ok = await envoyerMail({
       a: c.email, sujet: `Votre bulletin de paie de ${MOIS_FR[per.mois - 1]} ${per.annee} est disponible`,

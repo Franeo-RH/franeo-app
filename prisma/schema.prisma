@@ -213,6 +213,10 @@ model Utilisateur {
   salarie      Salarie?    @relation(fields: [salarieId], references: [id], onDelete: Cascade)
   actif        Boolean     @default(true)
   lectures     LectureCommunication[]
+  // Accès créé avec un mot de passe provisoire : nouveau mot de passe obligatoire à la première connexion
+  doitChangerMdp     Boolean  @default(false)
+  // Salarié connecté par un identifiant (sans e-mail) : e-mail servant uniquement à réinitialiser le mot de passe
+  emailRecuperation  String?
 
   // Dirigeant d'établissement : accès limité à cet établissement (vide = dirigeant général, voit tout)
   etablissementId      String?

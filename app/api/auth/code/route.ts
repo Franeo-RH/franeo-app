@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     const cle = `code:renvoi:${j.userId}`;
     if (await estBloque(cle, 3, FENETRE)) return NextResponse.json({ erreur: "Trop de codes demandés : réessayez dans quelques minutes." }, { status: 429 });
     await noterEchec(cle, 3, FENETRE);
-    const u = await prisma.utilisateur.findUnique({ where: { id: j.userId }, select: { id: true, email: true, prenom: true, motDePasse: true } });
+    const u = await prisma.utilisateur.findUnique({ where: { id: j.userId }, select: { id: true, email: true, prenom: true, motDePasse: true, emailRecuperation: true } });
     if (!u) return NextResponse.json({ erreur: "Compte introuvable", recommencer: true }, { status: 401 });
     const r = await envoyerCode(u);
     if (!r.envoye) return NextResponse.json({ erreur: "L'e-mail n'a pas pu partir. Réessayez dans un instant." }, { status: 502 });

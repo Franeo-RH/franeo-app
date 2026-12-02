@@ -10,6 +10,19 @@ import type { Surcout } from "@/lib/surcout";
 import { TYPES_RAPPEL, formaterDateFR } from "@/lib/rappels";
 import { aDroit } from "@/lib/droits";
 
+/** Mot de passe provisoire lisible (ex. Kmrt-4821-Pa) */
+function genererProvisoire() {
+  const l = "abcdefghjkmnpqrstuvwxyz", L = "ABCDEFGHJKLMNPQRSTUVWXYZ", c = "23456789";
+  const pick = (s: string, n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => s[x % s.length]).join("");
+  return `${pick(L, 1)}${pick(l, 3)}-${pick(c, 4)}-${pick(L, 1)}${pick(l, 1)}`;
+}
+/** Identifiant proposé : son e-mail, sinon prenom.nom sans accents */
+function identifiantPropose(email: string, prenom: string, nom: string) {
+  if (email.trim()) return email.trim().toLowerCase();
+  const n = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return [n(prenom), n(nom)].filter(Boolean).join(".");
+}
+
 const ONGLETS = ["Infos personnelles", "Poste", "Salaire", "Documents & échéances"];
 
 type RappelSaisi = { type: string; libelle: string; dateEcheance: string };
@@ -24,6 +37,11 @@ export default function NouveauSalarie() {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [demo, setDemo] = useState(false);
   const [creerAcces, setCreerAcces] = useState(false);
+  // Accès : identifiant + mot de passe provisoire (par défaut) ou invitation par e-mail
+  const [modeAcces, setModeAcces] = useState<"provisoire" | "email">("provisoire");
+  const [identifiantAcces, setIdentifiantAcces] = useState("");
+  const [mdpAcces, setMdpAcces] = useState("");
+  const [copie, setCopie] = useState(false);
 
   const [rh, setRh] = useState<RoleRH>({ roleRH: "SALARIE", managerId: "", voitSalairesEquipe: false, saisieVariables: false });
   const [form, setForm] = useState({
@@ -72,7 +90,11 @@ export default function NouveauSalarie() {
     const res = await fetch("/api/salaries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, ...(demo ? {} : rh), rappels, accepteSurcout, creerAcces: creerAcces && !!form.email.trim() }),
+      body: JSON.stringify({
+        ...form, ...(demo ? {} : rh), rappels, accepteSurcout,
+        creerAcces: creerAcces && (modeAcces === "provisoire" ? !!identifiantAcces.trim() && !!mdpAcces : !!form.email.trim()),
+        accesProvisoire: creerAcces && modeAcces === "provisoire" ? { identifiant: identifiantAcces, motDePasse: mdpAcces } : undefined,
+      }),
     });
     // Supplément : on demande l'accord du client
     if (res.status === 402) {
@@ -99,8 +121,8 @@ export default function NouveauSalarie() {
       router.push("/client/salaries/demandes?envoyee=1");
       return;
     }
-    // Accès demandé mais pas parti : on ouvre la fiche pour pouvoir renvoyer l'invitation
-    if (retour.acces && !retour.acces.envoye && retour.salarie?.id) {
+    // Accès demandé mais pas parti (ou accès provisoire créé) : on ouvre la fiche du salarié
+    if (retour.acces && (!retour.acces.envoye || modeAcces === "provisoire") && retour.salarie?.id) {
       setErreur(retour.acces.message);
       router.push(`/client/salaries/${retour.salarie.id}`);
       return;
@@ -165,14 +187,38 @@ export default function NouveauSalarie() {
                 {champ("Pays", "pays")}
                 {accesPossible && (
                   <label className="col-span-2 flex items-start gap-3 rounded-lg border border-orange-200 bg-orange-50 p-4 cursor-pointer">
-                    <input type="checkbox" className="mt-1 h-4 w-4 accent-orange-500" checked={creerAcces} onChange={(e) => setCreerAcces(e.target.checked)} />
+                    <input type="checkbox" className="mt-1 h-4 w-4 accent-orange-500" checked={creerAcces} onChange={(e) => { setCreerAcces(e.target.checked); if (e.target.checked && modeAcces === "provisoire") { if (!identifiantAcces) setIdentifiantAcces(identifiantPropose(form.email, form.prenom, form.nom)); if (!mdpAcces) setMdpAcces(genererProvisoire()); } }} />
                     <span>
                       <span className="font-semibold">Créer un accès à l&apos;espace salarié</span>
                       <span className="block text-sm text-gray-600">
-                        Le salarié reçoit un e-mail pour choisir son mot de passe : il pourra déclarer ses absences et congés, consulter ses documents et ses relevés.
+                        Il pourra déclarer ses absences et congés, consulter ses documents et ses relevés.
                       </span>
-                      {creerAcces && !form.email.trim() && (
-                        <span className="block text-sm text-amber-700 mt-1">Renseignez son e-mail ci-dessus pour lui envoyer l&apos;invitation.</span>
+                      {creerAcces && (
+                        <span className="block mt-3 space-y-2" onClick={(e) => e.preventDefault()}>
+                          <span className="flex gap-4 text-sm">
+                            <span className="flex items-center gap-1 cursor-pointer" onClick={() => { setModeAcces("provisoire"); if (!identifiantAcces) setIdentifiantAcces(identifiantPropose(form.email, form.prenom, form.nom)); if (!mdpAcces) setMdpAcces(genererProvisoire()); }}>
+                              <input type="radio" readOnly checked={modeAcces === "provisoire"} className="accent-orange-500" /> Identifiant + mot de passe provisoire
+                            </span>
+                            <span className="flex items-center gap-1 cursor-pointer" onClick={() => setModeAcces("email")}>
+                              <input type="radio" readOnly checked={modeAcces === "email"} className="accent-orange-500" /> Invitation par e-mail
+                            </span>
+                          </span>
+                          {modeAcces === "provisoire" ? (
+                            <span className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input value={identifiantAcces} onChange={(e) => setIdentifiantAcces(e.target.value.toLowerCase())} onClick={(e) => e.stopPropagation()} placeholder="Identifiant (ex. jdupont)" className="border rounded-lg px-3 py-2 text-sm bg-white" autoComplete="off" />
+                              <span className="flex gap-1">
+                                <input value={mdpAcces} onChange={(e) => setMdpAcces(e.target.value)} onClick={(e) => e.stopPropagation()} placeholder="Mot de passe provisoire" className="border rounded-lg px-3 py-2 text-sm bg-white flex-1 min-w-0" autoComplete="off" />
+                                <button type="button" onClick={(e) => { e.stopPropagation(); setMdpAcces(genererProvisoire()); }} className="border rounded-lg px-2 bg-white" title="Générer">🎲</button>
+                              </span>
+                              <span className="sm:col-span-2 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                                Son e-mail ou un identifiant simple. 10 caractères minimum pour le mot de passe (lettres et chiffres). Le salarié le changera à sa première connexion{!form.email.trim() ? " et ajoutera un e-mail de récupération" : ""}.
+                                <button type="button" onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(`Votre accès à l'espace salarié Franeo\nIdentifiant : ${identifiantAcces}\nMot de passe provisoire : ${mdpAcces}\nVous choisirez votre propre mot de passe à la première connexion.`); setCopie(true); }} className="font-semibold text-orange-700 underline">{copie ? "✓ Copié" : "📋 Copier pour le salarié"}</button>
+                              </span>
+                            </span>
+                          ) : !form.email.trim() ? (
+                            <span className="block text-sm text-amber-700">Renseignez son e-mail ci-dessus pour lui envoyer l&apos;invitation.</span>
+                          ) : null}
+                        </span>
                       )}
                     </span>
                   </label>

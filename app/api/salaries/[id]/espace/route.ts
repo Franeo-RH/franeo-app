@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { creerAccesSalarie } from "@/lib/acces-salarie";
+import { creerAccesProvisoire, creerAccesSalarie } from "@/lib/acces-salarie";
+import { estEmail } from "@/lib/adresse-compte";
 import { getSession } from "@/lib/session";
 import { refuserSansDroit } from "@/lib/droits-serveur";
 import { salarieVisible } from "@/lib/perimetre";
@@ -28,14 +29,34 @@ async function controler(id: string) {
   return { session, salarie };
 }
 
-// Inviter (ou renvoyer l'invitation) : le salarié reçoit un e-mail pour choisir son mot de passe.
-// Le lien n'est renvoyé que si l'e-mail n'a pas pu partir (pour le transmettre autrement).
+// État de l'accès : identifiant, mot de passe provisoire en attente, e-mail de récupération renseigné
+export async function GET(_request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  const r = await controler(id);
+  if (r.erreur) return r.erreur;
+  const c = r.salarie.compte;
+  return NextResponse.json({
+    identifiant: c?.email ?? null,
+    provisoireEnAttente: !!c?.doitChangerMdp,
+    sansEmail: !!c && !estEmail(c.email),
+    recuperation: !!c && estEmail(c.emailRecuperation),
+  });
+}
+
+// Corps vide : inviter (ou renvoyer l'invitation) par e-mail ; le lien n'est renvoyé que si l'e-mail n'a pas pu partir.
+// Corps { identifiant, motDePasse } : accès avec un mot de passe provisoire, à changer à la première connexion.
 export async function POST(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   const refusPOST = await refuserSansDroit("espace.gerer");
   if (refusPOST) return refusPOST;
   const r = await controler(id);
   if (r.erreur) return r.erreur;
+  const corps = await request.json().catch(() => ({}));
+  if (typeof corps?.identifiant === "string" && typeof corps?.motDePasse === "string") {
+    const p = await creerAccesProvisoire(id, { identifiant: corps.identifiant, motDePasse: corps.motDePasse });
+    if (!p.ok) return NextResponse.json({ erreur: p.erreur }, { status: p.statut });
+    return NextResponse.json({ succes: true, identifiant: p.email, provisoire: true });
+  }
   const res = await creerAccesSalarie(id, request, !!r.salarie.compte);
   if (!res.ok) return NextResponse.json({ erreur: res.erreur }, { status: res.statut });
   return NextResponse.json({ succes: true, email: res.email, mailEnvoye: res.mailEnvoye, lien: res.lien });

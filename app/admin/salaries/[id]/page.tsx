@@ -156,6 +156,8 @@ export default async function FicheSalarieAdmin({
               <EspaceSalarieFiche
                 salarieId={salarie.id}
                 email={salarie.email}
+                prenom={salarie.prenom}
+                nom={salarie.nom}
                 statut={!salarie.compte ? "aucun" : salarie.compte.actif ? "actif" : "coupe"}
               />
             ) : (
