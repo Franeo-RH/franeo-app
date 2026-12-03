@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     where: { id, demo: false },
     include: {
       abonnement: { select: { id: true, nom: true, prixMensuel: true } }, abonnementPaie: { select: { id: true, nom: true, prixMensuel: true } },
-      cabinet: { select: { nom: true } }, remises: { orderBy: { createdAt: "desc" } },
+      cabinet: { select: { nom: true } }, remises: { orderBy: { createdAt: "desc" } }, logoClient: { select: { updatedAt: true } },
       utilisateurs: { where: { role: { in: ["CLIENT", "SALARIE"] } }, select: { id: true, prenom: true, email: true, role: true, actif: true, createdAt: true }, orderBy: { createdAt: "asc" } },
     },
   });
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   ]);
   return NextResponse.json({
     client: {
-      id: e.id, nom: e.nom, siret: e.siret, email: e.email, telephone: e.telephone, siteWeb: e.siteWeb, rue: e.rue, codePostal: e.codePostal, ville: e.ville, pays: e.pays,
+      id: e.id, nom: e.nom, logo: e.logoClient ? e.logoClient.updatedAt.getTime() : null, siret: e.siret, email: e.email, telephone: e.telephone, siteWeb: e.siteWeb, rue: e.rue, codePostal: e.codePostal, ville: e.ville, pays: e.pays,
       banque: e.banque, iban: masquer(e.iban), bic: e.bic, actif: e.actif, motif: e.motifSuspension, dateSuspension: e.dateSuspension, creeLe: e.createdAt,
       codeParrainage: e.codeParrainage, parrain: parrain?.nom ?? null, remisePct: e.remisePct, cabinet: e.cabinet?.nom ?? null,
       mandat: e.mandatStatut, dateDebutContrat: e.dateDebutContrat,

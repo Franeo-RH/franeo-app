@@ -1,3 +1,4 @@
+import { pousserPortail } from "@/lib/push-portail";
 import { destinatairesAdmin } from "@/lib/destinataires-portail";
 // lib/notifications.ts
 // Mails automatiques à l'administrateur (tickets RH, helpdesk, demandes sur les salariés…).
@@ -22,11 +23,13 @@ export async function notifierAdmin(options: {
   lien?: string; // chemin dans l'app, ex. "/admin/tickets/123"
   entrepriseId?: string; // si l'entreprise est la démo, aucun mail n'est envoyé
 }) {
-  if (!process.env.RESEND_API_KEY) return;
   if (options.entrepriseId) {
     const ent = await prisma.entreprise.findUnique({ where: { id: options.entrepriseId }, select: { demo: true } }).catch(() => null);
     if (ent?.demo) return;
   }
+  // Notification sur le téléphone (portail), en plus de l'e-mail
+  await pousserPortail("rh", { titre: options.sujet.replace(/\s+—\s+.*$/, ""), texte: [options.lignes.find((l) => l.startsWith("Entreprise :"))?.replace("Entreprise : ", ""), options.lignes.find((l) => !/^(Entreprise|De) :/.test(l))].filter(Boolean).join(" · "), lien: options.lien });
+  if (!process.env.RESEND_API_KEY) return;
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);
     const portail = process.env.HUB_SECRET && process.env.HUB_PORTAIL_URL ? process.env.HUB_PORTAIL_URL.replace(/\/$/, "") : "";
