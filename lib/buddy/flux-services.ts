@@ -21,7 +21,7 @@ import { puces, rep } from "./moteur";
 import { PAGE } from "./pages";
 import { elementChoisi, slotChoix, slotCible, slotDate, slotTexte, type Element } from "./slots";
 import type { Data, Env, Flow, Slot } from "./types";
-import { quotaTickets } from "@/lib/facturation";
+import { quotaTickets, ticketsDuMois } from "@/lib/facturation";
 import { notifierAdmin } from "@/lib/notifications";
 
 /**
@@ -71,11 +71,13 @@ export function texteSupport(m: Msg): string | null {
   return brut.length >= 12 ? brut : null;
 }
 
-function noteQuota(env: Env): string {
-  // Tickets inclus = abonnement RH + formule paie, comptés sur le mois en cours
+async function noteQuota(env: Env): Promise<string> {
+  // Tickets inclus = abonnement RH + formule paie, comptés sur le mois en cours (tickets réellement ouverts ce mois-ci,
+  // le même calcul que la facture et que le formulaire « Nouveau ticket »)
   const q = quotaTickets(env.entreprise);
   if (q.inclus === 0 && q.prixSupp === 0) return "";
-  const utilises = env.entreprise.ticketsUtilises;
+  const now = new Date();
+  const utilises = await ticketsDuMois(env.entreprise.id, now.getMonth() + 1, now.getFullYear());
   if (utilises >= q.inclus) {
     return q.prixSupp > 0
       ? `\n\n💳 Vos ${q.inclus} tickets inclus ce mois-ci sont déjà utilisés : ce ticket sera facturé ${eur(q.prixSupp)}. En confirmant, vous acceptez ce supplément.\n💡 Une formule avec plus de tickets peut revenir moins cher.`
@@ -103,11 +105,11 @@ export const ticketCreation: Flow = {
       depuisPhrase: texteApresTicket,
     }),
   ],
-  confirmation(d, env) {
+  async confirmation(d, env) {
     const titre = titreDepuis(d.description);
     const lignes = [`Objet : ${titre}`];
     if (d.description.length > titre.length + 5) lignes.push(`Détail : ${d.description}`);
-    return `Je vais ouvrir ce ticket RH :\n${puces(lignes)}${noteQuota(env)}`;
+    return `Je vais ouvrir ce ticket RH :\n${puces(lignes)}${await noteQuota(env)}`;
   },
   async executer(d, env) {
     const titre = titreDepuis(d.description);

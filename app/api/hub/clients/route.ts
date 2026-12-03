@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     prisma.entreprise.findMany({
       where: { demo: false },
       select: { id: true, nom: true, siret: true, email: true, telephone: true, ville: true, actif: true, motifSuspension: true, createdAt: true,
-        abonnement: { select: { nom: true } }, abonnementPaie: { select: { nom: true } }, cabinet: { select: { nom: true } }, _count: { select: { utilisateurs: true } } },
+        abonnement: { select: { nom: true } }, abonnementPaie: { select: { nom: true } }, cabinet: { select: { nom: true } }, _count: { select: { utilisateurs: true } }, logoClient: { select: { updatedAt: true } } },
       orderBy: { nom: "asc" },
     }),
     prisma.salarie.groupBy({ by: ["entrepriseId"], where: { entreprise: { demo: false }, OR: [{ dateFin: null }, { dateFin: { gte: now } }] }, _count: { _all: true } }),
@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
       id: e.id, nom: e.nom, siret: e.siret, email: e.email, telephone: e.telephone, ville: e.ville, actif: e.actif, motif: e.motifSuspension, creeLe: e.createdAt,
       offre: [e.abonnementPaie?.nom, e.abonnement?.nom].filter(Boolean).join(" · ") || (e.cabinet ? `Client du cabinet ${e.cabinet.nom}` : "Sans formule"),
       salaries: salaries.find((s) => s.entrepriseId === e.id)?._count._all ?? 0, comptes: e._count.utilisateurs,
+      // Logo enregistré par le client : le portail l'affiche via /api/hub/logo (la date sert à rafraîchir l'image)
+      logo: e.logoClient ? e.logoClient.updatedAt.getTime() : null,
       caMois: Math.round((ca.get(e.id) ?? 0) * 100) / 100, impaye: Math.round((impayes.find((x) => x.entrepriseId === e.id)?._sum.montant ?? 0) * 100) / 100,
     })),
   });

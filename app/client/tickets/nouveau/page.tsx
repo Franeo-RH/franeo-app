@@ -14,6 +14,8 @@ export default function NouveauTicket() {
   const [surcout, setSurcout] = useState<Surcout | null>(null);
   const [prenom, setPrenom] = useState("");
   const [permissions, setPermissions] = useState<string[]>([]);
+  // Tickets inclus dans la formule ce mois-ci, et prix d'un ticket en plus
+  const [quota, setQuota] = useState<{ inclus: number; utilises: number; prixSupp: number; demo?: boolean } | null>(null);
 
   const [form, setForm] = useState({
     titre: "",
@@ -21,6 +23,7 @@ export default function NouveauTicket() {
   });
 
   useEffect(() => {
+    fetch("/api/tickets/quota").then((r) => (r.ok ? r.json() : null)).then((q) => q && setQuota(q)).catch(() => {});
     fetch("/api/me").then(r => r.json()).then(data => {
       if (data.prenom) setPrenom(data.prenom);
       if (data.permissions) setPermissions(data.permissions);
@@ -83,6 +86,13 @@ export default function NouveauTicket() {
           </div>
 
           <div className="bg-white rounded-xl shadow p-8">
+            {quota && !quota.demo && (quota.inclus > 0 || quota.prixSupp > 0) && (
+              <div style={{ background: quota.utilises >= quota.inclus ? "#fff7ed" : "#f0fdf4", border: `1px solid ${quota.utilises >= quota.inclus ? "#fdba74" : "#bbf7d0"}`, borderRadius: "10px", padding: "12px 14px", marginBottom: "16px", fontSize: "14px" }}>
+                {quota.utilises >= quota.inclus
+                  ? <>💳 {quota.inclus > 0 ? <>Vos <b>{quota.inclus} tickets inclus</b> ce mois-ci sont utilisés : </> : <>Votre formule n&apos;inclut pas de ticket RH : </>}ce ticket sera facturé <b>{quota.prixSupp.toLocaleString("fr-FR")} €</b>. Vous devrez confirmer ce coût avant l&apos;envoi.</>
+                  : <>🎫 Tickets inclus ce mois-ci : <b>{quota.utilises} / {quota.inclus}</b> utilisés.{quota.prixSupp > 0 ? <> Au-delà, chaque ticket est facturé {quota.prixSupp.toLocaleString("fr-FR")} € (vous le confirmerez avant l&apos;envoi).</> : null}</>}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
 
               <div>
